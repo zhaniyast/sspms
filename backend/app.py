@@ -14,7 +14,7 @@ from pathlib import Path
 from flask import Flask, jsonify, send_from_directory
 from flask.json.provider import DefaultJSONProvider
 
-from . import access, scheduler, routes_common, routes_student, routes_teacher, routes_syllabus, routes_import, routes_reports
+from . import access, scheduler, routes_common, routes_student, routes_teacher, routes_syllabus, routes_import, routes_reports, routes_services
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -41,7 +41,7 @@ def create_app():
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
     app.teardown_appcontext(access.close_conn)
     app.config['MAX_CONTENT_LENGTH'] = 2 * 1024 * 1024      # загрузка CSV: не больше 2 МБ
-    for m in (routes_common, routes_student, routes_teacher, routes_syllabus, routes_import, routes_reports):
+    for m in (routes_common, routes_student, routes_teacher, routes_syllabus, routes_import, routes_reports, routes_services):
         app.register_blueprint(m.bp)
 
     scheduler.start()          # ежедневный пересчёт, если задано SCORING_DAILY_AT

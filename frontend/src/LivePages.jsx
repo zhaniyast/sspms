@@ -289,3 +289,71 @@ export function ImportGradesPanel({ assessment, onDone, onToast }) {
         {toWrite === 0 && s.errors === 0 && <small>Nothing to import: all scores are already in the gradebook.</small>}</div></>}
   </Card>;
 }
+
+// ---------------------------------------------------------------- сервисы портала: справки, office hours, FAQ, библиотека
+const dt = (iso) => (iso ? new Date(String(iso).replace(' ', 'T')).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
+const errText = (e) => ({ already_requested: 'You already have an active request of this type.', already_booked: 'You already booked this slot.',
+  slot_full: 'This slot is full.', slot_unavailable: 'This slot is no longer available.', bad_slot: 'Check the dates and try again.' }[e && e.message] || 'Something went wrong. Try again.');
+
+export function LiveDocumentsPage({ role, onToast }) {
+  const [data, setData] = useState({ types: [], items: [] }); const [type, setType] = useState(''); const [busy, setBusy] = useState(false);
+  const isAdmin = role !== 'student';
+  const load = () => get(isAdmin ? '/api/admin/documents' : '/api/student/documents').then((r) => { setData({ types: r.types || [], items: r.items || [] }); if (!type && r.types) setType(r.types[0]); }).catch(() => {});
+  useEffect(() => { load(); }, []);
+  const request = async () => { setBusy(true); try { await send('/api/student/documents', 'POST', { doc_type: type }); onToast('Request sent'); await load(); } catch (e) { onToast(errText(e)); } setBusy(false); };
+  const setStatus = async (id, status) => { try { await send(`/api/admin/documents/${id}`, 'POST', { status }); onToast('Status updated'); load(); } catch { onToast('Could not update'); } };
+  return <><PageHeading eyebrow="SERVICES" title="Documents" subtitle={isAdmin ? 'Requests from students.' : 'Order certificates and follow their status.'}/>
+    {!isAdmin && <Card title="New request" subtitle="Ready documents are announced in your notifications."><div style={row}>
+      <select className="select-control" value={type} onChange={(e) => setType(e.target.value)}>{data.types.map((t) => <option key={t}>{t}</option>)}</select>
+      <Button icon={Plus} onClick={request} disabled={busy || !type}>Request</Button></div></Card>}
+    <Card title={isAdmin ? 'All requests' : 'My requests'}>{data.items.length === 0 ? <EmptyState title="No requests yet" text="Requests will appear here."/> :
+      <div className="table-scroll"><table><thead><tr>{isAdmin && <th>Student</th>}<th>Document</th><th>Requested</th><th>Status</th>{isAdmin && <th>Action</th>}</tr></thead><tbody>
+        {data.items.map((d) => <tr key={d.id}>{isAdmin && <td>{d.student}</td>}<td><b>{d.doc_type}</b></td><td>{dt(d.created_at)}</td><td><Status>{cap(d.status)}</Status></td>
+          {isAdmin && <td><div style={row}><Button size="small" variant="outline" onClick={() => setStatus(d.id, 'processing')}>Processing</Button><Button size="small" onClick={() => setStatus(d.id, 'ready')}>Ready</Button><Button size="small" variant="outline" onClick={() => setStatus(d.id, 'rejected')}>Reject</Button></div></td>}</tr>)}
+      </tbody></table></div>}</Card></>;
+}
+
+export function LiveOfficeHoursPage({ role, onToast }) {
+  const teacher = role !== 'student';
+  const [items, setItems] = useState([]); const [topic, setTopic] = useState({}); const [form, setForm] = useState({ starts_at: '', ends_at: '', capacity: 1 });
+  const load = () => get(teacher ? '/api/teacher/office-hours' : '/api/student/office-hours').then((r) => setItems(r.items || [])).catch(() => {});
+  useEffect(() => { load(); }, []);
+  const book = async (id) => { try { await send(`/api/student/office-hours/${id}/book`, 'POST', { topic: topic[id] || '' }); onToast('Request sent to the teacher'); load(); } catch (e) { onToast(errText(e)); } };
+  const cancel = async (id) => { try { await send(`/api/student/office-hours/${id}/book`, 'DELETE'); onToast('Booking cancelled'); load(); } catch { onToast('Could not cancel'); } };
+  const create = async () => { try { await send('/api/teacher/office-hours', 'POST', form); onToast('Slot created'); load(); } catch (e) { onToast(errText(e)); } };
+  const setApp = async (id, status) => { try { await send(`/api/teacher/office-hours/appointments/${id}`, 'POST', { status }); onToast('Updated'); load(); } catch { onToast('Could not update'); } };
+  if (teacher) return <><PageHeading eyebrow="TEACHING" title="Office hours" subtitle="Open slots and answer student requests."/>
+    <Card title="New slot"><div style={row}><input className="date-control" type="datetime-local" value={form.starts_at} onChange={(e) => setForm({ ...form, starts_at: e.target.value })}/>
+      <input className="date-control" type="datetime-local" value={form.ends_at} onChange={(e) => setForm({ ...form, ends_at: e.target.value })}/>
+      <input className="date-control" type="number" min="1" max="30" style={{ width: 80 }} value={form.capacity} onChange={(e) => setForm({ ...form, capacity: e.target.value })}/>
+      <Button icon={Plus} onClick={create} disabled={!form.starts_at || !form.ends_at}>Add slot</Button></div></Card>
+    {items.length === 0 ? <EmptyState title="No slots" text="Create a slot to let students book time with you."/> : items.map((s) => <Card key={s.id} title={`${dt(s.starts_at)} – ${dt(s.ends_at).slice(-5)}`} subtitle={`${s.room || 'Room not set'} · capacity ${s.capacity}`}>
+      {s.appointments.length === 0 ? <p className="muted">No requests yet.</p> : <div className="table-scroll"><table><tbody>{s.appointments.map((a) => <tr key={a.id}><td><b>{a.student}</b><small className="table-subline">{a.topic || 'No topic'}</small></td><td><Status>{cap(a.status)}</Status></td>
+        <td><div style={row}><Button size="small" onClick={() => setApp(a.id, 'accepted')}>Accept</Button><Button size="small" variant="outline" onClick={() => setApp(a.id, 'declined')}>Decline</Button><Button size="small" variant="outline" onClick={() => setApp(a.id, 'done')}>Done</Button></div></td></tr>)}</tbody></table></div>}</Card>)}</>;
+  return <><PageHeading eyebrow="SUPPORT" title="Office hours" subtitle="Book a short meeting with an instructor."/>
+    {items.length === 0 ? <EmptyState title="No open slots" text="Instructors have not published slots yet."/> : <Card><div className="table-scroll"><table><thead><tr><th>When</th><th>Instructor</th><th>Room</th><th>Places</th><th>Topic</th><th/></tr></thead><tbody>
+      {items.map((s) => { const mine = s.my_status; const full = Number(s.taken) >= s.capacity;
+        return <tr key={s.id}><td><b>{dt(s.starts_at)}</b></td><td>{s.teacher}</td><td>{s.room || '—'}</td><td>{Math.max(0, s.capacity - Number(s.taken))} / {s.capacity}</td>
+          <td>{mine ? <Status>{cap(mine)}</Status> : <input className="date-control" placeholder="What is it about?" maxLength={200} value={topic[s.id] || ''} onChange={(e) => setTopic({ ...topic, [s.id]: e.target.value })}/>}</td>
+          <td>{mine ? ['requested', 'accepted'].includes(mine) && <Button size="small" variant="outline" onClick={() => cancel(s.id)}>Cancel</Button> : <Button size="small" disabled={full} onClick={() => book(s.id)}>{full ? 'Full' : 'Book'}</Button>}</td></tr>; })}
+    </tbody></table></div></Card>}</>;
+}
+
+export function LiveFaqPage() {
+  const [items, setItems] = useState([]); const [open, setOpen] = useState(null); const [q, setQ] = useState('');
+  useEffect(() => { get('/api/faq?lang=en').then((r) => setItems(r.items || [])).catch(() => {}); }, []);
+  const list = items.filter((i) => `${i.question} ${i.answer}`.toLowerCase().includes(q.toLowerCase()));
+  return <><PageHeading eyebrow="HELP" title="Help / FAQ" subtitle="Answers to common questions."/>
+    <Card><label className="searchbox table-search"><Search size={16}/><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search questions..."/></label>
+      {list.length === 0 ? <EmptyState title="Nothing found" text="Try another word."/> : list.map((i) => <div key={i.id} style={{ borderTop: '1px solid var(--border)', padding: '12px 0' }}>
+        <button className="text-button" style={{ display: 'flex', width: '100%', justifyContent: 'space-between', textAlign: 'left', fontWeight: 600 }} onClick={() => setOpen(open === i.id ? null : i.id)}>{i.question}<ChevronDown size={16}/></button>
+        {open === i.id && <p style={{ marginTop: 8 }}>{i.answer}</p>}</div>)}</Card></>;
+}
+
+export function LiveLibraryPage() {
+  const [items, setItems] = useState([]);
+  useEffect(() => { get('/api/library').then((r) => setItems(r.items || [])).catch(() => {}); }, []);
+  return <><PageHeading eyebrow="RESOURCES" title="Library" subtitle="Useful links and learning resources."/>
+    {items.length === 0 ? <EmptyState title="No resources" text="Resources will appear here."/> : <Card><div className="table-scroll"><table><thead><tr><th>Resource</th><th>Category</th></tr></thead><tbody>
+      {items.map((r) => <tr key={r.id}><td><a href={r.url} target="_blank" rel="noreferrer noopener"><b>{r.title}</b></a>{r.description && <small className="table-subline">{r.description}</small>}</td><td>{r.category || '—'}</td></tr>)}</tbody></table></div></Card>}</>;
+}
