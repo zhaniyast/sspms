@@ -179,3 +179,66 @@ def faq():
 @login_required()
 def library():
     return jsonify(items=rows(conn(), 'SELECT id, title, url, description, category FROM library_resources ORDER BY category, title'))
+
+
+# ------------------------------------------------------------------ календарь студента
+@bp.get('/student/calendar')
+@login_required('student')
+def calendar():
+    c = conn(); uid = me()['id']
+    a = request.args.get('from'); b = request.args.get('to')
+    try:
+        p = {'u': uid, 'a': a, 'b': b}
+        classes = rows(c, '''
+            SELECT m.id, co.code, co.name AS title, o.color, m.meeting_date AS day, m.start_time, m.end_time, m.lesson_type,
+                   r.building || ' ' || r.number AS room
+            FROM enrollments e
+            JOIN class_meetings m ON m.offering_id = e.offering_id AND (m.section_id IS NULL OR m.section_id = e.section_id)
+            JOIN course_offerings o ON o.id = e.offering_id JOIN courses co ON co.id = o.course_id
+            LEFT JOIN rooms r ON r.id = m.room_id
+            WHERE e.student_id = %(u)s AND e.status = 'enrolled' AND m.meeting_date BETWEEN %(a)s::date AND %(b)s::date
+            ORDER BY m.meeting_date, m.start_time''', p)
+        due = rows(c, '''
+            SELECT x.id, co.code, x.title, x.kind, o.color, x.due_at
+            FROM enrollments e
+            JOIN assessments x ON x.offering_id = e.offering_id AND x.status = 'published'
+            JOIN course_offerings o ON o.id = e.offering_id JOIN courses co ON co.id = o.course_id
+            WHERE e.student_id = %(u)s AND e.status = 'enrolled'
+              AND (x.due_at AT TIME ZONE 'Asia/Almaty')::date BETWEEN %(a)s::date AND %(b)s::date
+            ORDER BY x.due_at''', p)
+        mine = rows(c, '''
+            SELECT id, title, starts_at, ends_at, note FROM calendar_events
+            WHERE user_id = %(u)s AND (starts_at AT TIME ZONE 'Asia/Almaty')::date BETWEEN %(a)s::date AND %(b)s::date
+            ORDER BY starts_at''', p)
+    except Exception:
+        c.rollback()
+        return jsonify(error='bad_range'), 400
+    return jsonify(classes=classes, deadlines=due, personal=mine)
+
+
+@bp.post('/student/calendar-events')
+@login_required('student')
+def calendar_add():
+    c = conn(); uid = me()['id']
+    d = request.get_json(force=True, silent=True) or {}
+    title = (d.get('title') or '').strip()[:200]
+    if not title:
+        return jsonify(error='title_required'), 400
+    try:
+        r = run(c, '''INSERT INTO calendar_events (user_id, title, starts_at, ends_at, note)
+                      VALUES (%(u)s, %(t)s, %(s)s::timestamptz, %(e)s, %(n)s) RETURNING id''',
+                {'u': uid, 't': title, 's': d.get('starts_at'), 'e': d.get('ends_at') or None, 'n': (d.get('note') or None)})
+    except Exception:
+        c.rollback()
+        return jsonify(error='bad_date'), 400
+    c.commit()
+    return jsonify(id=r[0]['id']), 201
+
+
+@bp.delete('/student/calendar-events/<int:eid>')
+@login_required('student')
+def calendar_del(eid):
+    c = conn()
+    run(c, 'DELETE FROM calendar_events WHERE id=%(i)s AND user_id=%(u)s', {'i': eid, 'u': me()['id']})
+    c.commit()
+    return jsonify(ok=True)

@@ -357,3 +357,60 @@ export function LiveLibraryPage() {
     {items.length === 0 ? <EmptyState title="No resources" text="Resources will appear here."/> : <Card><div className="table-scroll"><table><thead><tr><th>Resource</th><th>Category</th></tr></thead><tbody>
       {items.map((r) => <tr key={r.id}><td><a href={r.url} target="_blank" rel="noreferrer noopener"><b>{r.title}</b></a>{r.description && <small className="table-subline">{r.description}</small>}</td><td>{r.category || '—'}</td></tr>)}</tbody></table></div></Card>}</>;
 }
+
+// ---------------------------------------------------------------- живой календарь студента
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const mondayOf = (d) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const hm = (t) => String(t || '').slice(0, 5);
+const toMin = (t) => { const [h, m] = hm(t).split(':').map(Number); return h * 60 + (m || 0); };
+const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+export function LiveCalendarPage({ onToast }) {
+  const [mode, setMode] = useState('Week'); const [anchor, setAnchor] = useState(new Date()); const [filter, setFilter] = useState('All events');
+  const [data, setData] = useState({ classes: [], deadlines: [], personal: [] }); const [form, setForm] = useState(null); const [sel, setSel] = useState(null);
+  const today = iso(new Date());
+  const range = mode === 'Month'
+    ? (() => { const f = new Date(anchor.getFullYear(), anchor.getMonth(), 1); const s = mondayOf(f); return [s, addDays(s, 41)]; })()
+    : (() => { const s = mondayOf(anchor); return [s, addDays(s, 6)]; })();
+  const key = `${iso(range[0])}|${iso(range[1])}`;
+  const load = () => get(`/api/student/calendar?from=${iso(range[0])}&to=${iso(range[1])}`).then(setData).catch(() => {});
+  useEffect(() => { load(); }, [key]);
+  const events = [
+    ...data.classes.map((c) => ({ id: `c${c.id}`, kind: 'Classes', day: String(c.day).slice(0, 10), start: toMin(c.start_time), end: toMin(c.end_time), title: c.title, code: c.code, sub: c.room || '', color: c.color || '#4f6bed' })),
+    ...data.deadlines.map((d) => { const t = new Date(d.due_at); return { id: `d${d.id}`, kind: 'Deadlines', day: iso(t), start: t.getHours() * 60 + t.getMinutes(), end: t.getHours() * 60 + t.getMinutes() + 45, title: d.title, code: d.code, sub: `Deadline · ${cap(d.kind)}`, color: '#e36d87' }; }),
+    ...data.personal.map((p) => { const t = new Date(p.starts_at); return { id: `p${p.id}`, pid: p.id, kind: 'Personal', day: iso(t), start: t.getHours() * 60 + t.getMinutes(), end: t.getHours() * 60 + t.getMinutes() + 45, title: p.title, code: 'Personal', sub: p.note || '', color: '#14a38b' }; }),
+  ].filter((e) => filter === 'All events' || e.kind === filter);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(range[0], i));
+  const move = (n) => setAnchor(mode === 'Month' ? new Date(anchor.getFullYear(), anchor.getMonth() + n, 1) : addDays(anchor, 7 * n));
+  const title = mode === 'Month' ? anchor.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+    : `${days[0].toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} – ${days[6].toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+  const add = async () => { try { await send('/api/student/calendar-events', 'POST', { title: form.title, starts_at: form.starts_at, note: form.note }); setForm(null); onToast('Reminder added'); load(); } catch { onToast('Check the title and date'); } };
+  const remove = async (pid) => { try { await send(`/api/student/calendar-events/${pid}`, 'DELETE'); setSel(null); onToast('Reminder deleted'); load(); } catch { onToast('Could not delete'); } };
+  const hours = Array.from({ length: 12 }, (_, i) => 8 + i); const H = 54;
+  const ev = (e) => <button key={e.id} className="calendar-event" style={{ top: `${Math.max(0, (e.start - 480) / 60 * H)}px`, height: `${Math.max(30, (e.end - e.start) / 60 * H - 5)}px`, background: `${e.color}18`, borderLeftColor: e.color, color: e.color }} onClick={() => setSel(e)}><b>{e.code}</b><span>{e.title}</span><small>{e.sub}</small></button>;
+  const upcoming = events.filter((e) => e.day >= today).sort((a, b) => (a.day + a.start).toString().localeCompare(b.day + b.start)).slice(0, 4);
+  return <><PageHeading eyebrow="SCHEDULE" title="Calendar" subtitle="Your classes, deadlines and personal reminders in one place." actions={<Button icon={Plus} onClick={() => setForm({ title: '', starts_at: '', note: '' })}>Add reminder</Button>}/>
+    <div className="calendar-toolbar"><div className="calendar-month"><button className="icon-btn" onClick={() => move(-1)}><ChevronDown style={{ transform: 'rotate(90deg)' }} size={18}/></button><h2>{title}</h2><button className="icon-btn" onClick={() => move(1)}><ChevronRight size={18}/></button><Button variant="outline" size="small" onClick={() => setAnchor(new Date())}>Today</Button></div>
+      <div className="calendar-controls"><select className="select-control" value={filter} onChange={(e) => setFilter(e.target.value)}><option>All events</option><option>Classes</option><option>Deadlines</option><option>Personal</option></select>
+        <div className="segmented">{['Month', 'Week', 'List'].map((m) => <button key={m} className={mode === m ? 'active' : ''} onClick={() => setMode(m)}>{m}</button>)}</div></div></div>
+    <div className="calendar-layout"><Card className="calendar-main-card"><div className="calendar-grid">
+      {mode === 'Week' && <><div className="calendar-head-row"><div className="calendar-time-head"/>{days.map((d, i) => <div className={`calendar-day-head ${iso(d) === today ? 'today' : ''}`} key={i}><small>{DOW[i]}</small><b>{d.getDate()}</b></div>)}</div>
+        <div className="calendar-time-grid"><div className="time-labels">{hours.map((h) => <div key={h}>{String(h).padStart(2, '0')}:00</div>)}</div>
+          {days.map((d, i) => <div className={`calendar-day-column ${iso(d) === today ? 'today-col' : ''}`} key={i}>{hours.map((h) => <div className="calendar-hour" key={h}/>)}{events.filter((e) => e.day === iso(d)).map(ev)}</div>)}</div></>}
+      {mode === 'Month' && <div className="month-grid">{days.length && Array.from({ length: 42 }, (_, i) => addDays(range[0], i)).map((d, i) => { const es = events.filter((e) => e.day === iso(d));
+        return <button key={i} className={`month-day ${iso(d) === today ? 'month-today' : ''}`} style={{ opacity: d.getMonth() === anchor.getMonth() ? 1 : 0.4 }} onClick={() => { setAnchor(d); setMode('Week'); }}><span>{d.getDate()}</span>{es.slice(0, 3).map((e, k) => <i key={k} style={{ background: e.color }}/>)}</button>; })}</div>}
+      {mode === 'List' && <div className="calendar-event-list">{events.length === 0 ? <EmptyState title="Nothing this week" text="No classes, deadlines or reminders."/> : [...events].sort((a, b) => (a.day + String(1000 + a.start)).localeCompare(b.day + String(1000 + b.start))).map((e) =>
+        <button key={e.id} className="calendar-list-event" onClick={() => setSel(e)}><span style={{ background: e.color }}/><div><b>{e.title}</b><small>{new Date(e.day).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} · {String(Math.floor(e.start / 60)).padStart(2, '0')}:{String(e.start % 60).padStart(2, '0')} · {e.sub || e.code}</small></div><ChevronRight size={16}/></button>)}</div>}
+    </div></Card>
+    <div className="calendar-side"><Card title="Coming up"><div className="upcoming-event-list">{upcoming.length === 0 ? <p className="muted">Nothing coming up in this period.</p> : upcoming.map((e) => { const d = new Date(e.day);
+      return <div key={e.id} className="upcoming-event"><div className="upcoming-date"><b>{d.getDate()}</b><small>{d.toLocaleDateString('en-GB', { month: 'short' }).toUpperCase()}</small></div><div><b>{e.title}</b><small>{e.code} · {e.kind === 'Deadlines' ? 'deadline' : e.sub}</small></div></div>; })}</div></Card></div></div>
+    {form && <div className="modal-backdrop" onClick={() => setForm(null)}><div className="modal-card" onClick={(e) => e.stopPropagation()}><h3>New reminder</h3>
+      <div style={{ display: 'grid', gap: 10, marginTop: 12 }}><input className="date-control" placeholder="Title" maxLength={200} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })}/>
+        <input className="date-control" type="datetime-local" value={form.starts_at} onChange={(e) => setForm({ ...form, starts_at: e.target.value })}/>
+        <input className="date-control" placeholder="Note (optional)" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })}/>
+        <div style={row}><Button onClick={add} disabled={!form.title || !form.starts_at}>Save</Button><Button variant="outline" onClick={() => setForm(null)}>Cancel</Button></div></div></div></div>}
+    {sel && <div className="modal-backdrop" onClick={() => setSel(null)}><div className="modal-card" onClick={(e) => e.stopPropagation()}><h3>{sel.title}</h3>
+      <p>{sel.code} · {new Date(sel.day).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p><p>{sel.sub}</p>
+      <div style={row}>{sel.pid && <Button variant="outline" onClick={() => remove(sel.pid)}>Delete</Button>}<Button onClick={() => setSel(null)}>Close</Button></div></div></div>}</>;
+}

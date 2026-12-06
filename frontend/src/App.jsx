@@ -12,7 +12,7 @@ import {
   courses as demoCourses, assignments as demoAssignments, studentRows as demoStudents,
   messages as demoMessages, notifications as demoNotifications, weeklyRisk, weekDays, schedule
 } from './data';
-import { LiveReportsPage, LiveAdvisingPage, LiveAnnouncementsPage, ImportGradesPanel, LiveDocumentsPage, LiveOfficeHoursPage, LiveFaqPage, LiveLibraryPage } from './LivePages';
+import { LiveReportsPage, LiveAdvisingPage, LiveAnnouncementsPage, ImportGradesPanel, LiveCalendarPage, LiveDocumentsPage, LiveOfficeHoursPage, LiveFaqPage, LiveLibraryPage } from './LivePages';
 import { apiGet, apiSend, DEMO_MODE, login as apiLogin, logout as apiLogout, me as apiMe, loadStudent, loadTeacher, loadGradebook, loadStudentCurriculum, saveGrade, predict, readAllNotifications, send as apiSendRaw, get as apiGetRaw } from './api';
 
 // Живые данные портала. Заполняются после входа; до этого (и в демо-режиме) — демо-данные.
@@ -33,7 +33,7 @@ const teacherNav = [
   ['Class Insights', ChartNoAxesCombined, 'Main'], ['Attendance', CalendarCheck], ['Advising', Users],
   ['AI Assistant', BrainCircuit], ['Messages', MessageCircle], ['Course Feedback', MessageSquareText],
 ];
-const moreNav = [['Study Planner', Target], ['Transcript', FileText], ['Course Registration', GraduationCap], ['Documents', FolderOpen], ['Support', LifeBuoy], ['Library', Library], ['Help / FAQ', CircleHelp], ['Notifications', Bell], ['Office hours', Clock3], ['Announcements', Mail]];
+const moreNav = [['Study Planner', Target], ['Transcript', FileText], ['Course Registration', GraduationCap], ['Documents', FolderOpen], ['Office hours', Clock3], ['Support', LifeBuoy], ['Library', Library], ['Help / FAQ', CircleHelp], ['Notifications', Bell], ['Announcements', Mail]];
 const teacherMoreNav = [['Reports', FileSpreadsheet], ['Office hours', Clock3], ['Announcements', Mail], ['Documents', FolderOpen], ['Help / FAQ', CircleHelp], ['Notifications', Bell]];
 const statusClass = (status) => {
   const s = String(status).toLowerCase();
@@ -201,7 +201,7 @@ function App() {
         {page === 'My courses' && <TeacherCoursesPage courses={visibleCourses} students={liveStudents} onOpen={(c) => {setCourseId(c.id);setCourseTab('Overview');navigate('Course details')}} onToast={actionToast} />}
         {page === 'Course details' && <CourseDetails course={currentCourse} tab={courseTab} setTab={setCourseTab} role={role} onToast={actionToast} onNavigate={navigate} />}
         {page === 'Syllabus' && <SyllabusPage courses={liveCourses} onToast={actionToast} />}
-        {page === 'Calendar' && <CalendarPage mode={calendarMode} setMode={setCalendarMode} selectedWeek={selectedWeek} setSelectedWeek={setSelectedWeek} onToast={actionToast} />}
+        {page === 'Calendar' && (!DEMO_MODE && LIVE.live ? <LiveCalendarPage onToast={actionToast} /> : <CalendarPage mode={calendarMode} setMode={setCalendarMode} selectedWeek={selectedWeek} setSelectedWeek={setSelectedWeek} onToast={actionToast} />)}
         {page === 'Grades' && <GradesPage courses={liveCourses} onToast={actionToast} onNavigate={navigate} />}
         {page === 'Performance' && <PerformancePage courses={liveCourses} filter={selectedCourseFilter} setFilter={setSelectedCourseFilter} targetGrade={targetGrade} setTargetGrade={setTargetGrade} nextScore={nextScore} setNextScore={setNextScore} weeklyActivity={weeklyActivity} setWeeklyActivity={setWeeklyActivity} onTime={onTime} setOnTime={setOnTime} onNavigate={navigate} onToast={actionToast} />}
         {page === 'Class Insights' && <ClassInsightsPage courses={liveCourses} students={liveStudents} onStudent={(id) => {setStudentViewId(id);setModal({type:'student-profile',id})}} onToast={actionToast} onChat={() => setChatOpen(true)} />}
