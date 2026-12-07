@@ -368,29 +368,32 @@ const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export function LiveCalendarPage({ onToast }) {
   const [mode, setMode] = useState('Week'); const [anchor, setAnchor] = useState(new Date()); const [filter, setFilter] = useState('All events');
-  const [data, setData] = useState({ classes: [], deadlines: [], personal: [] }); const [form, setForm] = useState(null); const [sel, setSel] = useState(null);
+  const [data, setData] = useState({ classes: [], deadlines: [], personal: [] }); const [form, setForm] = useState(null); const [sel, setSel] = useState(null); const [soon, setSoon] = useState({ classes: [], deadlines: [], personal: [] });
   const today = iso(new Date());
   const range = mode === 'Month'
     ? (() => { const f = new Date(anchor.getFullYear(), anchor.getMonth(), 1); const s = mondayOf(f); return [s, addDays(s, 41)]; })()
     : (() => { const s = mondayOf(anchor); return [s, addDays(s, 6)]; })();
   const key = `${iso(range[0])}|${iso(range[1])}`;
   const load = () => get(`/api/student/calendar?from=${iso(range[0])}&to=${iso(range[1])}`).then(setData).catch(() => {});
+  const loadSoon = () => get(`/api/student/calendar?from=${today}&to=${iso(addDays(new Date(), 21))}`).then(setSoon).catch(() => {});
   useEffect(() => { load(); }, [key]);
-  const events = [
+  useEffect(() => { loadSoon(); }, []);
+  const mapEvents = (data) => [
     ...data.classes.map((c) => ({ id: `c${c.id}`, kind: 'Classes', day: String(c.day).slice(0, 10), start: toMin(c.start_time), end: toMin(c.end_time), title: c.title, code: c.code, sub: c.room || '', color: c.color || '#4f6bed' })),
     ...data.deadlines.map((d) => { const t = new Date(d.due_at); return { id: `d${d.id}`, kind: 'Deadlines', day: iso(t), start: t.getHours() * 60 + t.getMinutes(), end: t.getHours() * 60 + t.getMinutes() + 45, title: d.title, code: d.code, sub: `Deadline · ${cap(d.kind)}`, color: '#e36d87' }; }),
     ...data.personal.map((p) => { const t = new Date(p.starts_at); return { id: `p${p.id}`, pid: p.id, kind: 'Personal', day: iso(t), start: t.getHours() * 60 + t.getMinutes(), end: t.getHours() * 60 + t.getMinutes() + 45, title: p.title, code: 'Personal', sub: p.note || '', color: '#14a38b' }; }),
-  ].filter((e) => filter === 'All events' || e.kind === filter);
+  ];
+  const events = mapEvents(data).filter((e) => filter === 'All events' || e.kind === filter);
   const days = Array.from({ length: 7 }, (_, i) => addDays(range[0], i));
   const move = (n) => setAnchor(mode === 'Month' ? new Date(anchor.getFullYear(), anchor.getMonth() + n, 1) : addDays(anchor, 7 * n));
   const title = mode === 'Month' ? anchor.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
     : `${days[0].toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} – ${days[6].toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
-  const add = async () => { try { await send('/api/student/calendar-events', 'POST', { title: form.title, starts_at: form.starts_at, note: form.note }); setForm(null); onToast('Reminder added'); load(); } catch { onToast('Check the title and date'); } };
-  const remove = async (pid) => { try { await send(`/api/student/calendar-events/${pid}`, 'DELETE'); setSel(null); onToast('Reminder deleted'); load(); } catch { onToast('Could not delete'); } };
+  const add = async () => { try { await send('/api/student/calendar-events', 'POST', { title: form.title, starts_at: form.starts_at, note: form.note }); setForm(null); onToast('Reminder added'); load(); loadSoon(); } catch { onToast('Check the title and date'); } };
+  const remove = async (pid) => { try { await send(`/api/student/calendar-events/${pid}`, 'DELETE'); setSel(null); onToast('Reminder deleted'); load(); loadSoon(); } catch { onToast('Could not delete'); } };
   const hours = Array.from({ length: 12 }, (_, i) => 8 + i); const H = 54;
   const ev = (e) => <button key={e.id} className="calendar-event" style={{ top: `${Math.max(0, (e.start - 480) / 60 * H)}px`, height: `${Math.max(30, (e.end - e.start) / 60 * H - 5)}px`, background: `${e.color}18`, borderLeftColor: e.color, color: e.color }} onClick={() => setSel(e)}><b>{e.code}</b><span>{e.title}</span><small>{e.sub}</small></button>;
-  const upcoming = events.filter((e) => e.day >= today).sort((a, b) => (a.day + a.start).toString().localeCompare(b.day + b.start)).slice(0, 4);
-  return <><PageHeading eyebrow="SCHEDULE" title="Calendar" subtitle="Your classes, deadlines and personal reminders in one place." actions={<Button icon={Plus} onClick={() => setForm({ title: '', starts_at: '', note: '' })}>Add reminder</Button>}/>
+  const upcoming = mapEvents(soon).filter((e) => e.kind !== 'Classes' && e.day >= today).sort((a, b) => (a.day + a.start).toString().localeCompare(b.day + b.start)).slice(0, 4);
+  return <><PageHeading eyebrow="SCHEDULE" title="Calendar" subtitle="Your classes, deadlines and personal reminders in one place." actions={<><Button variant="outline" onClick={() => download('/api/student/calendar.ics', 'sdu-portal.ics').then(() => onToast('Calendar downloaded')).catch(() => onToast('Could not export the calendar'))}>Export .ics</Button><Button icon={Plus} onClick={() => setForm({ title: '', starts_at: '', note: '' })}>Add reminder</Button></>}/>
     <div className="calendar-toolbar"><div className="calendar-month"><button className="icon-btn" onClick={() => move(-1)}><ChevronDown style={{ transform: 'rotate(90deg)' }} size={18}/></button><h2>{title}</h2><button className="icon-btn" onClick={() => move(1)}><ChevronRight size={18}/></button><Button variant="outline" size="small" onClick={() => setAnchor(new Date())}>Today</Button></div>
       <div className="calendar-controls"><select className="select-control" value={filter} onChange={(e) => setFilter(e.target.value)}><option>All events</option><option>Classes</option><option>Deadlines</option><option>Personal</option></select>
         <div className="segmented">{['Month', 'Week', 'List'].map((m) => <button key={m} className={mode === m ? 'active' : ''} onClick={() => setMode(m)}>{m}</button>)}</div></div></div>
@@ -403,7 +406,7 @@ export function LiveCalendarPage({ onToast }) {
       {mode === 'List' && <div className="calendar-event-list">{events.length === 0 ? <EmptyState title="Nothing this week" text="No classes, deadlines or reminders."/> : [...events].sort((a, b) => (a.day + String(1000 + a.start)).localeCompare(b.day + String(1000 + b.start))).map((e) =>
         <button key={e.id} className="calendar-list-event" onClick={() => setSel(e)}><span style={{ background: e.color }}/><div><b>{e.title}</b><small>{new Date(e.day).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} · {String(Math.floor(e.start / 60)).padStart(2, '0')}:{String(e.start % 60).padStart(2, '0')} · {e.sub || e.code}</small></div><ChevronRight size={16}/></button>)}</div>}
     </div></Card>
-    <div className="calendar-side"><Card title="Coming up"><div className="upcoming-event-list">{upcoming.length === 0 ? <p className="muted">Nothing coming up in this period.</p> : upcoming.map((e) => { const d = new Date(e.day);
+    <div className="calendar-side"><Card title="Coming up"><div className="upcoming-event-list">{upcoming.length === 0 ? <p className="muted">No deadlines or reminders in the next 3 weeks.</p> : upcoming.map((e) => { const d = new Date(e.day);
       return <div key={e.id} className="upcoming-event"><div className="upcoming-date"><b>{d.getDate()}</b><small>{d.toLocaleDateString('en-GB', { month: 'short' }).toUpperCase()}</small></div><div><b>{e.title}</b><small>{e.code} · {e.kind === 'Deadlines' ? 'deadline' : e.sub}</small></div></div>; })}</div></Card></div></div>
     {form && <div className="modal-backdrop" onClick={() => setForm(null)}><div className="modal-card" onClick={(e) => e.stopPropagation()}><h3>New reminder</h3>
       <div style={{ display: 'grid', gap: 10, marginTop: 12 }}><input className="date-control" placeholder="Title" maxLength={200} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })}/>
@@ -413,4 +416,70 @@ export function LiveCalendarPage({ onToast }) {
     {sel && <div className="modal-backdrop" onClick={() => setSel(null)}><div className="modal-card" onClick={(e) => e.stopPropagation()}><h3>{sel.title}</h3>
       <p>{sel.code} · {new Date(sel.day).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p><p>{sel.sub}</p>
       <div style={row}>{sel.pid && <Button variant="outline" onClick={() => remove(sel.pid)}>Delete</Button>}<Button onClick={() => setSel(null)}>Close</Button></div></div></div>}</>;
+}
+
+
+// ---------------------------------------------------------------- Transcript на живых данных
+const DEGREE_CREDITS = 240;           // объём программы: 240 кредитов (допущение, как и в демо-версии)
+
+export function LiveTranscriptPage() {
+  const [data, setData] = useState(null);
+  useEffect(() => { get('/api/student/curriculum').then(setData).catch(() => setData({ courses: [] })); }, []);
+  if (!data) return <><PageHeading eyebrow="ACADEMIC RECORD" title="Transcript & progress" subtitle="Your progress toward degree completion."/><Card><p>Loading…</p></Card></>;
+  const taken = data.courses.filter((c) => ['Passed', 'Failed', 'Taken'].includes(c.status));
+  const passed = taken.filter((c) => c.status === 'Passed').reduce((a, c) => a + Number(c.credits || 0), 0);
+  const current = taken.filter((c) => c.status === 'Taken').reduce((a, c) => a + Number(c.credits || 0), 0);
+  const closed = taken.filter((c) => ['Passed', 'Failed'].includes(c.status) && c.gpa_points !== null && c.gpa_points !== undefined);
+  const cr = closed.reduce((a, c) => a + Number(c.credits || 0), 0);
+  const gpa = cr ? (closed.reduce((a, c) => a + Number(c.gpa_points) * Number(c.credits || 0), 0) / cr).toFixed(2) : null;
+  const graded = taken.filter((c) => c.status === 'Taken' && c.current_percent !== null);
+  const gc = graded.reduce((a, c) => a + Number(c.credits || 0), 0);
+  const avg = gc ? (graded.reduce((a, c) => a + Number(c.current_percent) * Number(c.credits || 0), 0) / gc).toFixed(1) : null;
+  const share = Math.min(100, Math.round(passed / DEGREE_CREDITS * 100));
+  return <><PageHeading eyebrow="ACADEMIC RECORD" title="Transcript & progress" subtitle="Courses from your record and the current semester." actions={<Button variant="outline" icon={Download} onClick={() => window.print()}>Print / Save PDF</Button>}/>
+    <div className="stat-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 14, marginBottom: 16 }}>
+      <StatCard label="Credits earned" value={`${passed} of ${DEGREE_CREDITS}`} foot={`${share}% of the degree`} icon={ClipboardCheck}/>
+      <StatCard label="In progress" value={`${current} credits`} foot="Current semester" icon={CalendarClock} color="purple"/>
+      <StatCard label={gpa ? 'GPA' : 'Semester average'} value={gpa || (avg ? `${avg}%` : '—')} foot={gpa ? 'Completed courses only' : 'Credit-weighted, graded work so far'} icon={ShieldCheck} color="green"/>
+    </div>
+    <Card title="Course history" subtitle="Only courses you are enrolled in or have completed">
+      {taken.length === 0 ? <EmptyState title="No courses yet" text="Courses appear here after enrollment."/> :
+        <div className="table-scroll"><table><thead><tr><th>Course</th><th>Semester</th><th>Credits</th><th>Grade</th><th>Letter</th><th>Status</th></tr></thead>
+          <tbody>{taken.map((c) => <tr key={c.course_id}><td><b>{c.name}</b><small className="table-subline">{c.code}</small></td><td>{c.semester || '—'}</td><td>{c.credits}</td><td>{c.current_percent === null || c.current_percent === undefined ? '—' : `${Math.round(c.current_percent)}/100`}</td><td><b>{c.letter || '—'}</b></td><td><Status>{c.status === 'Taken' ? 'In progress' : c.status}</Status></td></tr>)}</tbody></table></div>}
+      <p className="muted" style={{ marginTop: 10 }}>Degree volume of {DEGREE_CREDITS} credits is a fixed assumption of the portal.</p>
+    </Card></>;
+}
+
+// ---------------------------------------------------------------- Study Planner на живых данных
+const sessionsFor = (w) => (w >= 20 ? 3 : w >= 10 ? 2 : 1);
+const dueLabel = (iso) => new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+const daysLeft = (iso) => Math.ceil((new Date(iso) - new Date()) / 86400000);
+
+export function LiveStudyPlannerPage({ onNavigate }) {
+  const [dl, setDl] = useState(null); const [rk, setRk] = useState({ courses: [] });
+  useEffect(() => {
+    get('/api/student/deadlines').then((d) => setDl(d.items || [])).catch(() => setDl([]));
+    get('/api/student/risk?lang=en').then(setRk).catch(() => {});
+  }, []);
+  if (!dl) return <><PageHeading eyebrow="STUDY SMARTER" title="Study planner" subtitle="Turn deadlines into manageable next steps."/><Card><p>Loading…</p></Card></>;
+  const open = dl.filter((d) => d.submission_status === 'not_submitted');
+  const done = dl.filter((d) => d.submission_status !== 'not_submitted');
+  const week = open.filter((d) => daysLeft(d.due_at) <= 7);
+  const later = open.filter((d) => daysLeft(d.due_at) > 7 && daysLeft(d.due_at) <= 28);
+  const rated = (rk.courses || []).filter((c) => c.latest);
+  const top = rated.length ? rated.reduce((a, c) => (Number(c.latest.risk_probability) > Number(a.latest.risk_probability) ? c : a)) : null;
+  const tl = (d) => `Deadlines (${d})`;
+  const col = (title, items, empty) => <Card title={title} subtitle={`${items.length} item${items.length === 1 ? '' : 's'}`}>
+    {items.length === 0 ? <p className="muted">{empty}</p> : <div style={{ display: 'grid', gap: 10 }}>{items.map((d) => <div key={d.assessment_id} style={{ borderLeft: '3px solid var(--primary, #4f6bed)', paddingLeft: 10 }}>
+      <b>{d.title}</b><small className="table-subline">{d.code} · due {dueLabel(d.due_at)} · {Math.round(Number(d.weight_pct))}% of the grade</small>
+      {d.submission_status === 'not_submitted' && <small className="table-subline">Plan {sessionsFor(Number(d.weight_pct))} study session{sessionsFor(Number(d.weight_pct)) > 1 ? 's' : ''} before it</small>}</div>)}</div>}</Card>;
+  return <><PageHeading eyebrow="STUDY SMARTER" title="Study planner" subtitle="Built from your real deadlines and risk signal." actions={<Button variant="outline" onClick={() => onNavigate && onNavigate('Calendar')}>Open calendar</Button>}/>
+    <div className="planner-goal-banner"><div><b>{top ? `Focus first: ${top.code}` : 'Weekly goal'}</b>
+      <p>{top ? `${top.name} has the highest risk signal (${cap(top.latest.risk_level)}, ${Math.round(Number(top.latest.risk_probability) * 100)}%).${top.factors && top.factors[0] ? ` Main factor: ${top.factors[0].text}.` : ''} It is a signal to check in, not a verdict.` : 'Risk estimates appear from week 4. Until then, work through the deadlines below in order.'}</p>
+      <p className="muted">{week.length ? `${week.length} deadline${week.length === 1 ? '' : 's'} in the next 7 days.` : 'No deadlines in the next 7 days.'}</p></div></div>
+    <div className="planner-columns" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 14 }}>
+      {col('This week', week, 'Nothing due in the next 7 days.')}
+      {col('Next 3 weeks', later, 'Nothing else is due in the next 4 weeks.')}
+      {col('Submitted', done, 'No submitted work among upcoming deadlines.')}
+    </div></>;
 }

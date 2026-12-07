@@ -77,6 +77,24 @@ Mark each scenario **Pass** or **Fail** and write the date and the tester's name
 | A3 | Outcome | Type the outcome → **Record outcome** | Entry is closed; "Re-check due" disappears | |
 | A4 | Not an advisor | Sign in as a teacher without advisees → **Advising** | "No advisees" | |
 
+### Student services and AI assistant (added after the previous defense)
+
+| ID | Scenario | Steps | Expected result | Result |
+|---|---|---|---|---|
+| S1 | Performance live | Sign in as a student → **Performance** | Risk level, colour, next steps, upcoming deadlines and assignment weights come from the database | |
+| S2 | Simulator | Move **Study sessions per week** | The risk changes (small steps; the model is weakly sensitive to this input) | |
+| S3 | Calendar | Open **Calendar** → add a reminder → delete it | Reminder appears and disappears; **Coming up** lists deadlines of the next 21 days | |
+| S4 | Calendar export | **Calendar** → **Export .ics** → open the file in Google or Apple Calendar | Classes, deadlines and reminders appear with correct local time | |
+| S5 | Documents | **Documents** → request a certificate | Request is listed with status "pending"; admin sees it | |
+| S6 | Office hours | **Office hours** → book a slot; sign in as the teacher | Booking is visible to the teacher and a notification is created | |
+| S7 | Help and Library | Open **Help / FAQ** and **Library** | Entries load from the database | |
+| S8 | Study planner | **Study Planner** | Deadlines grouped into This week / Next 3 weeks / Submitted; the highest-risk course is named at the top | |
+| S9 | Transcript | **Transcript** | Credits, in-progress credits and average come from the record; table lists only taken courses | |
+| S10 | Assistant, grounded | Open **AI Assistant** → "What are my deadlines?", "What is my risk?" | Answer matches Calendar and Performance; risk is described as a signal, not a verdict | |
+| S11 | Assistant, off topic | Ask for a poem or the weather | The assistant says it can only help with studies | |
+| S12 | Assistant fallback | Remove `AI_API_KEY` on Render (or use a wrong key) → ask a question | Rule-based answer from the same data; no error shown | |
+| S13 | Assistant limit | Send more than 20 messages in 10 minutes | Polite "too fast" message | |
+
 ### Administrator and operations
 
 | ID | Scenario | Steps | Expected result | Result |

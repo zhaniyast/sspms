@@ -1,5 +1,8 @@
 """Сервисы портала: справки (document_requests), запись на office hours, FAQ, библиотека."""
-from flask import Blueprint, jsonify, request
+import datetime as dt
+from zoneinfo import ZoneInfo
+
+from flask import Blueprint, Response, jsonify, request
 
 from .access import conn, login_required, me
 from .db import rows, one, run
@@ -182,11 +185,7 @@ def library():
 
 
 # ------------------------------------------------------------------ календарь студента
-@bp.get('/student/calendar')
-@login_required('student')
-def calendar():
-    c = conn(); uid = me()['id']
-    a = request.args.get('from'); b = request.args.get('to')
+def _calendar_rows(c, uid, a, b):
     try:
         p = {'u': uid, 'a': a, 'b': b}
         classes = rows(c, '''
@@ -212,8 +211,79 @@ def calendar():
             ORDER BY starts_at''', p)
     except Exception:
         c.rollback()
+        return None
+    return classes, due, mine
+
+
+@bp.get('/student/calendar')
+@login_required('student')
+def calendar():
+    c = conn()
+    got = _calendar_rows(c, me()['id'], request.args.get('from'), request.args.get('to'))
+    if got is None:
         return jsonify(error='bad_range'), 400
+    classes, due, mine = got
     return jsonify(classes=classes, deadlines=due, personal=mine)
+
+
+# ---- экспорт в .ics (Google Calendar, Apple Calendar, Outlook)
+TZ = ZoneInfo('Asia/Almaty')
+
+
+def _utc(d, t=None):
+    """Дата и время в Алматы или готовый timestamptz в формат iCalendar (UTC)."""
+    if isinstance(d, dt.datetime):
+        x = d if d.tzinfo else d.replace(tzinfo=TZ)
+    else:
+        x = dt.datetime.combine(d, t or dt.time(0, 0), tzinfo=TZ)
+    return x.astimezone(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+
+
+def _esc(s):
+    return str(s or '').replace('\\', '\\\\').replace(';', '\\;').replace(',', '\\,').replace('\n', '\\n')
+
+
+def build_ics(classes, deadlines, personal, now=None):
+    stamp = (now or dt.datetime.now(dt.timezone.utc)).strftime('%Y%m%dT%H%M%SZ')
+    out = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//SSPMS//Student portal//EN', 'CALSCALE:GREGORIAN',
+           'X-WR-CALNAME:SDU Portal', 'X-WR-TIMEZONE:Asia/Almaty']
+
+    def ev(uid, start, end, summary, desc='', place=''):
+        out.extend(['BEGIN:VEVENT', f'UID:{uid}@sspms', f'DTSTAMP:{stamp}', f'DTSTART:{start}', f'DTEND:{end}',
+                    f'SUMMARY:{_esc(summary)}'])
+        if desc:
+            out.append(f'DESCRIPTION:{_esc(desc)}')
+        if place:
+            out.append(f'LOCATION:{_esc(place)}')
+        out.append('END:VEVENT')
+
+    for m in classes:
+        ev(f"class-{m['id']}", _utc(m['day'], m['start_time']), _utc(m['day'], m['end_time']),
+           f"{m['code']} {m.get('lesson_type') or ''}".strip(), m['title'], m.get('room') or '')
+    for d in deadlines:
+        s = _utc(d['due_at'])
+        e = (d['due_at'] + dt.timedelta(minutes=30)) if isinstance(d['due_at'], dt.datetime) else d['due_at']
+        ev(f"due-{d['id']}", s, _utc(e), f"Deadline: {d['code']} {d['title']}", d.get('kind') or '')
+    for p in personal:
+        s = p['starts_at']
+        e = p['ends_at'] or (s + dt.timedelta(hours=1))
+        ev(f"mine-{p['id']}", _utc(s), _utc(e), p['title'], p.get('note') or '')
+    out.append('END:VCALENDAR')
+    return '\r\n'.join(out) + '\r\n'
+
+
+@bp.get('/student/calendar.ics')
+@login_required('student')
+def calendar_ics():
+    c = conn()
+    today = dt.date.today()
+    a = request.args.get('from') or (today - dt.timedelta(days=14)).isoformat()
+    b = request.args.get('to') or (today + dt.timedelta(days=120)).isoformat()
+    got = _calendar_rows(c, me()['id'], a, b)
+    if got is None:
+        return jsonify(error='bad_range'), 400
+    return Response(build_ics(*got), mimetype='text/calendar',
+                    headers={'Content-Disposition': 'attachment; filename="sdu-portal.ics"'})
 
 
 @bp.post('/student/calendar-events')

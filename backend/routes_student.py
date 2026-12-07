@@ -91,16 +91,18 @@ def curriculum():
                 'failed': 'Failed', 'completed': 'Passed',
                 'enrolled': 'Taken', 'dropped': 'Not Taken'
             }.get(enrollment_status, 'Not Taken')
-            grade_letter = (letter(c, offering_id, pct) or {}).get('letter') if pct is not None else None
+            lt = (letter(c, offering_id, pct) or {}) if pct is not None else {}
+            grade_letter = lt.get('letter')
+            gpa_points = float(lt['gpa_points']) if lt.get('gpa_points') is not None else None
             points_earned = round(float(g['earned']), 2)
             weight_done = done
         else:
-            pct = grade_letter = None
+            pct = grade_letter = gpa_points = None
             points_earned = weight_done = 0
             status = 'Not Taken'
 
         out.append({**item, 'status': status, 'current_percent': pct,
-                    'letter': grade_letter, 'points_earned': points_earned,
+                    'letter': grade_letter, 'gpa_points': gpa_points, 'points_earned': points_earned,
                     'weight_done': weight_done,
                     'syllabus_available': offering_id is not None})
     return jsonify(courses=out, total=len(out))
