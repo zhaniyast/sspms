@@ -181,7 +181,7 @@ function App() {
   return <div className={`app-shell ${sidebarOpen ? 'sidebar-open' : ''}`}>
     <aside className={`sidebar ${sidebarOpen ? 'show' : ''}`}>
       <div className="brand"><div className="brand-mark">S<span>D</span></div><div><b>SDU Portal</b><small>SMART EDUCATION</small></div><button className="icon-btn sidebar-close" onClick={() => setSidebarOpen(false)} aria-label="Close menu"><X size={18}/></button></div>
-      <div className="role-switch"><button className={role === 'student' ? 'active' : ''} onClick={() => switchRole('student')}>Student</button><button className={role === 'teacher' ? 'active' : ''} onClick={() => switchRole('teacher')}>Teacher</button></div>
+      {DEMO_MODE && <div className="role-switch"><button className={role === 'student' ? 'active' : ''} onClick={() => switchRole('student')}>Student</button><button className={role === 'teacher' ? 'active' : ''} onClick={() => switchRole('teacher')}>Teacher</button></div>}
       <div className="side-label">WORKSPACE</div>
       <nav className="nav-list">
         {nav.map(([label, Icon, tag]) => <button key={label} className={`nav-item ${page === label ? 'active' : ''}`} onClick={() => navigate(label)}><Icon size={18}/><span>{label}</span>{tag && <span className="nav-main-tag">Main</span>}{label === 'Messages' && <span className="nav-count">3</span>}</button>)}
