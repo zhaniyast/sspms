@@ -339,9 +339,25 @@ export function LiveOfficeHoursPage({ role, onToast }) {
     </tbody></table></div></Card>}</>;
 }
 
-export function LiveFaqPage() {
+const TEACHER_FAQ = [
+  ['How do I set up the syllabus of my course?', 'Open Syllabus, add grading categories with weights, then add quizzes, midterms and assignments with points and deadlines. Publishing is allowed only when the weights add up to 100%. After publishing, the risk of the course is recalculated from your scheme.'],
+  ['How do I enter and publish grades?', 'Open Gradebook, enter scores as drafts and publish them. Students see a grade only after it is published. Changing a published grade requires a reason, and every change is saved in the audit log.'],
+  ['Can I import grades from a file?', 'Yes. In the Gradebook download the template for one assessment, fill in the scores and upload the CSV or Excel file. You see a preview with errors first; valid rows are saved as drafts that you publish yourself.'],
+  ['How do I mark attendance and handle excuses?', 'Open Attendance, choose the class meeting and mark present, late, absent or excused. Excuses sent by students appear for you to approve or reject; an approved excuse turns the absence into excused.'],
+  ['What does the risk level in Class Insights mean?', 'It is a model estimate of how likely a student is to fall behind, based on grades, attendance and submissions. It is a signal for a conversation, not a verdict. You see risk only for students of your own courses.'],
+  ['When do I get risk notifications?', 'When a student\'s level rises (for example low to medium) you get one summary per course, not one message per student. Predictions are refreshed automatically every day.'],
+  ['How do I publish office hours?', 'Open Office hours, add time slots and answer booking requests from students.'],
+  ['Why can I not see the course feedback summary?', 'Feedback is anonymous. The summary appears only when at least 5 students have answered, so answers cannot be traced to a person.'],
+  ['How do I write to students or post an announcement?', 'Use Messages for conversations with students of your courses and their curator, and Announcements on the course page for a course or university-wide notice.'],
+  ['Who sees student data?', 'You see only students enrolled in your courses. Curators see only the students assigned to them. Access rules are checked on the server.'],
+];
+
+export function LiveFaqPage({ role }) {
   const [items, setItems] = useState([]); const [open, setOpen] = useState(null); const [q, setQ] = useState('');
-  useEffect(() => { get('/api/faq?lang=en').then((r) => setItems(r.items || [])).catch(() => {}); }, []);
+  useEffect(() => {
+    if (role === 'teacher') { setItems(TEACHER_FAQ.map(([question, answer], id) => ({ id, question, answer }))); return; }
+    get('/api/faq?lang=en').then((r) => setItems(r.items || [])).catch(() => {});
+  }, [role]);
   const list = items.filter((i) => `${i.question} ${i.answer}`.toLowerCase().includes(q.toLowerCase()));
   return <><PageHeading eyebrow="HELP" title="Help / FAQ" subtitle="Answers to common questions."/>
     <Card><label className="searchbox table-search"><Search size={16}/><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search questions..."/></label>

@@ -228,7 +228,7 @@ function App() {
         {page === 'Documents' && (!DEMO_MODE && LIVE.live ? <LiveDocumentsPage role={role} onToast={actionToast} /> : <DocumentsPage onToast={actionToast} />)}
         {page === 'Support' && <SupportPage onToast={actionToast} />}
         {page === 'Library' && (!DEMO_MODE && LIVE.live ? <LiveLibraryPage /> : <LibraryPage onToast={actionToast} />)}
-        {page === 'Help / FAQ' && (!DEMO_MODE && LIVE.live ? <LiveFaqPage /> : <HelpPage />)}
+        {page === 'Help / FAQ' && (!DEMO_MODE && LIVE.live ? <LiveFaqPage role={role} /> : <HelpPage />)}
         {page === 'Reports' && <ReportsPage courses={liveCourses} onToast={actionToast} />}
         {page === 'Office hours' && (!DEMO_MODE && LIVE.live ? <LiveOfficeHoursPage role={role} onToast={actionToast} /> : <OfficeHoursPage onToast={actionToast} />)}
         {page === 'Announcements' && <AnnouncementsPage role={role} courses={liveCourses} onToast={actionToast} />}
