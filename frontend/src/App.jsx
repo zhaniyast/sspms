@@ -152,7 +152,7 @@ function App() {
     if (!text) return;
     setChatMessages(prev => [...prev, { who: 'user', text }]);
     setChatInput('');
-    if (!DEMO_MODE && LIVE.live && role === 'student') {
+    if (!DEMO_MODE && LIVE.live && (role === 'student' || role === 'teacher')) {
       const history = chatMessages.slice(1).map(m => ({ role: m.who === 'user' ? 'user' : 'assistant', content: m.text }));
       setChatMessages(prev => [...prev, { who: 'assistant', text: '…', pending: true }]);
       const done = (reply) => setChatMessages(prev => [...prev.filter(m => !m.pending), { who: 'assistant', text: reply }]);

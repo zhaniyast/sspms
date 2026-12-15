@@ -60,7 +60,22 @@ PORTAL_GUIDE = """PORTAL GUIDE (student role)
 - AI Assistant: this chat; it answers about the student's own courses, deadlines, grades and risk.
 - More menu: Study Planner (deadlines grouped as this week, next 3 weeks, submitted), Transcript (credits, average, taken courses), Documents (order a certificate or transcript and follow its status; a second request of the same type is refused while the first is still new or processing), Office hours (book a free slot of a teacher with a topic, cancel the booking), Library (learning resources), Help / FAQ (searchable), Notifications (new grade, risk went up, messages). Course Registration and Support are placeholders and do not work yet.
 - Profile menu: switch the light or dark theme. The top bar has search, notifications, messages and the language (English, Russian, Kazakh).
-- Privacy: a student sees only her own data."""
+- Privacy: a student sees only her own data.
+- A student cannot: change or see other people's grades, edit syllabi or schedules, see other students, read teachers' notes, or change a risk estimate. For these, say it is not available to students and suggest writing to the teacher or advisor in Messages or booking office hours."""
+
+
+TEACHER_GUIDE = """PORTAL GUIDE (teacher and advisor role)
+- Home: own courses, today's classes and students who need attention.
+- My courses: only the courses the teacher teaches, with student count and the low, medium and high risk counts of the latest week.
+- Class Insights (main page): risk distribution per course, the list of students sorted by risk, and a student's page with the weekly risk history and the top factors. A prediction is a signal for a conversation, not a verdict, and never a reason for a penalty.
+- Syllabus: edit the grading scheme (categories with weights, assessments with weights and due dates; the weights must add up to 100%), the weekly plan and learning materials. Changing the scheme recalculates risk for the course ('Recompute'), so the risk follows the teacher's own grading scheme.
+- Gradebook: a grid of students and assessments. Enter or edit scores; a grade becomes visible to students only after the assessment is published, and publishing sends them a notification. Grades can also be imported from a CSV: download the template of an assessment, fill it in and upload it; rows with errors are reported and not saved.
+- Attendance: open a class meeting, mark each student present, late or absent and save. Excuses sent by students appear for review: approve or reject.
+- Advising: the advisor's list of advisees with a 'needs attention' queue (high risk and no recent contact, or a re-check is due). Record an intervention (a note of a meeting or action), set its status and see afterwards whether the risk went down.
+- Course Feedback: summaries of the anonymous student survey, shown only when at least 5 students answered.
+- More menu: Reports (download CSV reports of a course), Office hours (create free slots with a capacity and confirm or decline appointments), Announcements, Documents, Help / FAQ, Notifications.
+- Messages: conversations with students and colleagues. Top bar: search, notifications, language (English, Russian, Kazakh), light or dark theme in the profile menu.
+- Privacy and limits: a teacher sees only students of own courses and own advisees. A teacher cannot see other teachers' gradebooks, cannot change a risk estimate by hand, and cannot see which student wrote an anonymous feedback."""
 
 
 # ---------------------------------------------------------------- контекст студента
@@ -102,6 +117,35 @@ def student_context(c, uid):
     return {'first_name': first, 'week': week, 'courses': courses,
             'deadlines': [{'course': d['code'], 'title': d['title'], 'due': str(d['due_at'])[:16],
                            'weight_percent': float(d['weight_pct']), 'status': d['st']} for d in deadlines]}
+
+
+TEACHER_NOTE = (
+    "ROLE: the user is a TEACHER or advisor, not a student. Wherever the rules above say 'student', "
+    "they apply to this teacher. Use TEACHER DATA for the teacher's own courses and the TEACHER guide for how to use the portal. "
+    "You have no data about individual students; for those, tell the teacher to open Class Insights or Advising. "
+    "Never describe student-only features as if the teacher could use them."
+)
+
+
+def teacher_context(c, uid, role):
+    sem, week = latest_week(c)
+    first = (one(c, 'SELECT first_name FROM teachers WHERE user_id=%(u)s', {'u': uid}) or {}).get('first_name')
+    data = rows(c, '''
+        SELECT co.code, co.name,
+               (SELECT COUNT(*) FROM enrollments e WHERE e.offering_id = o.id AND e.status = 'enrolled') AS students,
+               s.low_count, s.medium_count, s.high_count
+        FROM course_offerings o
+        JOIN courses co ON co.id = o.course_id
+        LEFT JOIN course_risk_snapshots s ON s.offering_id = o.id AND s.week_no = %(w)s
+        WHERE o.semester_id = %(sem)s
+          AND (%(adm)s OR o.teacher_id = %(u)s OR EXISTS
+               (SELECT 1 FROM offering_staff f WHERE f.offering_id = o.id AND f.teacher_id = %(u)s))
+        ORDER BY co.code''', {'sem': sem['id'], 'w': week, 'u': uid, 'adm': role == 'admin'})
+    lines = [f"Teacher first name: {first or 'unknown'}. Semester week: {week}."]
+    for k in data:
+        lines.append(f"- {k['code']} {k['name']}: {k['students']} students; risk low {k['low_count'] or 0}, "
+                     f"medium {k['medium_count'] or 0}, high {k['high_count'] or 0}")
+    return '\n'.join(lines)
 
 
 def context_text(ctx):
@@ -230,9 +274,10 @@ def status():
 
 
 @bp.post('/chat')
-@login_required('student')
+@login_required('student', 'teacher', 'admin')
 def chat():
-    uid = me()['id']
+    u = me()
+    uid = u['id']
     body = request.get_json(silent=True) or {}
     message = str(body.get('message') or '').strip()[:MAX_MESSAGE]
     if not message:
@@ -240,17 +285,24 @@ def chat():
     if _limited(uid):
         return jsonify(error='rate_limited'), 429
     c = conn()
-    ctx = student_context(c, uid)
+    is_student = u['role'] == 'student'
+    ctx = student_context(c, uid) if is_student else None
     provider = os.environ.get('AI_PROVIDER', '').lower()
     key = os.environ.get('AI_API_KEY')
     if provider in DEFAULT_MODEL and key:
         try:
             model = os.environ.get('AI_MODEL') or DEFAULT_MODEL[provider]
-            system = SYSTEM + '\n\n' + PORTAL_GUIDE + '\n\nSTUDENT DATA\n' + context_text(ctx)
+            if is_student:
+                system = SYSTEM + '\n\n' + PORTAL_GUIDE + '\n\nSTUDENT DATA\n' + context_text(ctx)
+            else:
+                system = (SYSTEM + '\n\n' + TEACHER_NOTE + '\n\n' + TEACHER_GUIDE +
+                          '\n\nTEACHER DATA\n' + teacher_context(c, uid, u['role']))
             text = call_provider(provider, key, model, system, clean_history(body.get('history')), message)
             if text:
                 return jsonify(reply=text, source='ai')
         except (urllib.error.URLError, TimeoutError, KeyError, ValueError, json.JSONDecodeError) as e:
             # причину пишем в лог, без ключа и текста запроса
             current_app.logger.warning('assistant provider failed: %s', type(e).__name__)
+    if not is_student:
+        return jsonify(reply='The AI assistant is not connected right now. Open Help / FAQ in the More menu for instructions.', source='rules')
     return jsonify(reply=rules_reply(ctx, message), source='rules')
