@@ -246,7 +246,7 @@ def excuse():
     t = one(c, 'SELECT teacher_id FROM course_offerings WHERE id=%(o)s', {'o': m['offering_id']})
     if t and t['teacher_id']:
         run(c, '''INSERT INTO notifications (user_id, type, title, link) VALUES (%(t)s,'excuse_pending',
-                  'Новая справка на проверку', %(l)s)''',
+                  'New excuse to review', %(l)s)''',
             {'t': t['teacher_id'], 'l': f"/teacher/courses/{m['offering_id']}/attendance"})
     c.commit()
     return jsonify(ok=True)
@@ -327,6 +327,6 @@ def submit_work():
                   VALUES (%(a)s,%(u)s,%(s)s,%(f)s,%(t)s,1,now())''', params)
     if a['teacher_id']:
         run(c, "INSERT INTO notifications (user_id, type, title, link) VALUES (%(t)s,'submission_new',%(ti)s,%(l)s)",
-            {'t': a['teacher_id'], 'ti': f"Новая работа: {a['title']}", 'l': f"/teacher/assessments/{a['id']}"})
+            {'t': a['teacher_id'], 'ti': f"New submission: {a['title']}", 'l': f"/teacher/assessments/{a['id']}"})
     c.commit()
     return jsonify(status=status), 201

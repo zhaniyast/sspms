@@ -208,7 +208,7 @@ def put_grade():
                       old['status'] if old else None, status, d.get('reason'))
     if status == 'published' and not (old and old['status'] == 'published'):
         run(c, '''INSERT INTO notifications (user_id, type, title, link) VALUES (%(s)s,'new_grade',%(t)s,%(l)s)''',
-            {'s': sid, 't': f"Новая оценка: {a['title']}", 'l': f"/student/courses/{a['offering_id']}/grades"})
+            {'s': sid, 't': f"New grade: {a['title']}", 'l': f"/student/courses/{a['offering_id']}/grades"})
     c.commit()
     return jsonify(ok=True, grade_id=gid)
 
@@ -230,7 +230,7 @@ def publish(aid):
         if not via_trigger:
             _audit_manual(c, g['id'], u['id'], g['score'], g['score'], 'draft', 'published', 'publish')
         run(c, '''INSERT INTO notifications (user_id, type, title, link) VALUES (%(s)s,'new_grade',%(t)s,%(l)s)''',
-            {'s': g['student_id'], 't': f"Новая оценка: {a['title']}", 'l': f"/student/courses/{a['offering_id']}/grades"})
+            {'s': g['student_id'], 't': f"New grade: {a['title']}", 'l': f"/student/courses/{a['offering_id']}/grades"})
     c.commit()
     return jsonify(published=len(done))
 

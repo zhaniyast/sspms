@@ -134,7 +134,7 @@ def send(cid):
             {'c': cid, 'u': u['id'], 'b': body})
     for p in rows(c, 'SELECT user_id FROM conversation_participants WHERE conversation_id=%(c)s AND user_id <> %(u)s',
                   {'c': cid, 'u': u['id']}):
-        run(c, "INSERT INTO notifications (user_id, type, title, link) VALUES (%(p)s,'message','Новое сообщение',%(l)s)",
+        run(c, "INSERT INTO notifications (user_id, type, title, link) VALUES (%(p)s,'message','New message',%(l)s)",
             {'p': p['user_id'], 'l': f'/messages/{cid}'})
     run(c, 'UPDATE conversation_participants SET last_read_at = now() WHERE conversation_id=%(c)s AND user_id=%(u)s',
         {'c': cid, 'u': u['id']})
@@ -180,7 +180,7 @@ def start_direct():
             run(c, 'INSERT INTO conversation_participants (conversation_id, user_id) VALUES (%(c)s,%(u)s)', {'c': cid, 'u': x})
     run(c, 'INSERT INTO messages (conversation_id, sender_id, body, sent_at) VALUES (%(c)s,%(u)s,%(b)s,now())',
         {'c': cid, 'u': u['id'], 'b': body})
-    run(c, "INSERT INTO notifications (user_id, type, title, link) VALUES (%(p)s,'message','Новое сообщение',%(l)s)",
+    run(c, "INSERT INTO notifications (user_id, type, title, link) VALUES (%(p)s,'message','New message',%(l)s)",
         {'p': to, 'l': f'/messages/{cid}'})
     c.commit()
     return jsonify(conversation_id=cid), 201

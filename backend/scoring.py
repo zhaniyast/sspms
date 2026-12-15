@@ -271,14 +271,14 @@ def _notify_risk_up(conn, prev, cur, week) -> int:
     risen: dict = {}
     for (stu, off), lv in cur.items():
         if ORDER[lv] > ORDER.get(prev.get((stu, off), 'low'), 0) and lv != 'low':
-            title = f'Риск вырос до «{lv}» по курсу «{names[off]}» (неделя {week})'
+            title = f'Risk level rose to "{lv}" in {names[off]} (week {week})'
             out.append((stu, title, f'/student/risk?offering={off}'))
             risen[off] = risen.get(off, 0) + 1
     # преподавателю одно сообщение на курс, а не по одному на студента
     for off, n in risen.items():
         t = teacher.get(off)
         if t:
-            out.append((t, f'Курс «{names[off]}», неделя {week}: у {n} студентов вырос риск',
+            out.append((t, f'{names[off]}, week {week}: risk level rose for {n} students',
                         f'/teacher/courses/{off}/insights'))
     if not out:
         return 0
