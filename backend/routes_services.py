@@ -185,9 +185,36 @@ def library():
 
 
 # ------------------------------------------------------------------ календарь студента
+def _teacher_calendar(c, p):
+    """Calendar of a teacher: classes of her own offerings, deadlines of their assessments, personal reminders."""
+    own = """(o.teacher_id = %(u)s OR EXISTS (SELECT 1 FROM offering_staff f WHERE f.offering_id = o.id AND f.teacher_id = %(u)s))"""
+    classes = rows(c, '''
+        SELECT m.id, co.code, co.name AS title, o.color, m.meeting_date AS day, m.start_time, m.end_time, m.lesson_type,
+               r.building || ' ' || r.number AS room
+        FROM class_meetings m
+        JOIN course_offerings o ON o.id = m.offering_id JOIN courses co ON co.id = o.course_id
+        LEFT JOIN rooms r ON r.id = m.room_id
+        WHERE ''' + own + ''' AND m.meeting_date BETWEEN %(a)s::date AND %(b)s::date
+        ORDER BY m.meeting_date, m.start_time''', p)
+    due = rows(c, '''
+        SELECT x.id, co.code, x.title, x.kind, o.color, x.due_at
+        FROM assessments x
+        JOIN course_offerings o ON o.id = x.offering_id JOIN courses co ON co.id = o.course_id
+        WHERE ''' + own + ''' AND x.due_at IS NOT NULL
+          AND (x.due_at AT TIME ZONE 'Asia/Almaty')::date BETWEEN %(a)s::date AND %(b)s::date
+        ORDER BY x.due_at''', p)
+    mine = rows(c, '''
+        SELECT id, title, starts_at, ends_at, note FROM calendar_events
+        WHERE user_id = %(u)s AND (starts_at AT TIME ZONE 'Asia/Almaty')::date BETWEEN %(a)s::date AND %(b)s::date
+        ORDER BY starts_at''', p)
+    return classes, due, mine
+
+
 def _calendar_rows(c, uid, a, b):
     try:
         p = {'u': uid, 'a': a, 'b': b}
+        if me()['role'] == 'teacher':
+            return _teacher_calendar(c, p)
         classes = rows(c, '''
             SELECT m.id, co.code, co.name AS title, o.color, m.meeting_date AS day, m.start_time, m.end_time, m.lesson_type,
                    r.building || ' ' || r.number AS room
@@ -216,7 +243,7 @@ def _calendar_rows(c, uid, a, b):
 
 
 @bp.get('/student/calendar')
-@login_required('student')
+@login_required('student', 'teacher')
 def calendar():
     c = conn()
     got = _calendar_rows(c, me()['id'], request.args.get('from'), request.args.get('to'))
@@ -273,7 +300,7 @@ def build_ics(classes, deadlines, personal, now=None):
 
 
 @bp.get('/student/calendar.ics')
-@login_required('student')
+@login_required('student', 'teacher')
 def calendar_ics():
     c = conn()
     today = dt.date.today()
@@ -287,7 +314,7 @@ def calendar_ics():
 
 
 @bp.post('/student/calendar-events')
-@login_required('student')
+@login_required('student', 'teacher')
 def calendar_add():
     c = conn(); uid = me()['id']
     d = request.get_json(force=True, silent=True) or {}
@@ -306,7 +333,7 @@ def calendar_add():
 
 
 @bp.delete('/student/calendar-events/<int:eid>')
-@login_required('student')
+@login_required('student', 'teacher')
 def calendar_del(eid):
     c = conn()
     run(c, 'DELETE FROM calendar_events WHERE id=%(i)s AND user_id=%(u)s', {'i': eid, 'u': me()['id']})
