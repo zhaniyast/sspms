@@ -9,3 +9,5 @@ data/raw/
 *.dump
 .ipynb_checkpoints/
 .virtual_documents/
+env.csv
+*.env

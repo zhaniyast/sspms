@@ -1,0 +1,20 @@
+# SSPMS - all Python libraries for the backend, the notebooks and the tests.
+# The deployed Docker image uses backend/requirements.txt; this file is for a local setup:
+#   python -m venv .venv && .venv\Scripts\activate && pip install -r requirements.txt
+flask>=3.0,<4
+psycopg[binary]>=3.1,<4
+argon2-cffi>=23.1
+python-dotenv>=1.0
+gunicorn>=22
+numpy>=1.26
+pandas>=2.2
+joblib>=1.4
+# the saved model models/model_db10.joblib was trained with this exact version
+scikit-learn==1.8.0
+# notebooks (data pipeline, EDA, modelling)
+matplotlib>=3.8
+jupyter>=1.0
+nbformat>=5.9
+nbclient>=0.10
+ipykernel>=6.29
+openpyxl>=3.1
